@@ -1,0 +1,96 @@
+services:
+  openclaw:
+    build: .
+    image: openclaw-custom:latest
+    container_name: openclaw
+    restart: unless-stopped
+    ports:
+      - "18789:18789"
+    volumes:
+      - openclaw-data:/data
+      - ./workspace/USER.md:/data/workspace/USER.md
+      - ./workspace/SOUL.md:/data/workspace/SOUL.md
+      - ./workspace/skills:/data/workspace/skills
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - FIRECRAWL_API_KEY=${FIRECRAWL_API_KEY}
+      - FIRECRAWL_BASE_URL=http://firecrawl-api:3002
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
+      - TELEGRAM_ALLOW_FROM=${TELEGRAM_ALLOW_FROM}
+      - AUTH_USERNAME=${AUTH_USERNAME}
+      - AUTH_PASSWORD=${AUTH_PASSWORD}
+      - OPENCLAW_GATEWAY_TOKEN=${OPENCLAW_GATEWAY_TOKEN}
+      - OPENCLAW_GATEWAY_BIND=lan
+      - OPENCLAW_PRIMARY_MODEL=${OPENCLAW_PRIMARY_MODEL}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL}
+      - DISABLE_BROWSER=true
+    depends_on:
+      - firecrawl-api
+
+  # ── Firecrawl (self-hosted, built from source) ─────────────────────────────
+  redis:
+    image: redis:alpine
+    container_name: firecrawl-redis
+    restart: unless-stopped
+    command: redis-server --bind 0.0.0.0
+
+  firecrawl-playwright:
+    build:
+      context: ./firecrawl-src/apps/playwright-service-ts
+    container_name: firecrawl-playwright
+    restart: unless-stopped
+    environment:
+      - PORT=3000
+
+  firecrawl-api:
+    build:
+      context: ./firecrawl-src/apps/api
+    container_name: firecrawl-api
+    restart: unless-stopped
+    command: ["node", "dist/src/harness.js", "--start-docker"]
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - REDIS_RATE_LIMIT_URL=redis://redis:6379
+      - PLAYWRIGHT_MICROSERVICE_URL=http://firecrawl-playwright:3000/scrape
+      - USE_DB_AUTHENTICATION=false
+      - PORT=3002
+      - HOST=0.0.0.0
+      - NUQ_DATABASE_URL=postgresql://postgres:postgres@nuq-postgres:5432/postgres
+      - NUQ_RABBITMQ_URL=amqp://rabbitmq:5672
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=postgres
+      - POSTGRES_HOST=nuq-postgres
+      - POSTGRES_PORT=5432
+      - BULL_AUTH_KEY=changeme
+    depends_on:
+      - redis
+      - firecrawl-playwright
+      - nuq-postgres
+      - rabbitmq
+
+  nuq-postgres:
+    build:
+      context: ./firecrawl-src/apps/nuq-postgres
+    container_name: firecrawl-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=postgres
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: firecrawl-rabbitmq
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  openclaw-data:

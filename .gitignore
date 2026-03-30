@@ -1,0 +1,16 @@
+# Secrets
+.env
+
+# Firecrawl source (cloned separately, not part of this repo)
+firecrawl-src/
+
+# Personal agent context
+workspace/USER.md
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Unused
+patch-entrypoint.py
