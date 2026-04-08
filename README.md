@@ -44,7 +44,7 @@ Web UI: `http://localhost:18789`
 
 ## Model Selection
 
-Use `qwen3.5:27b` or larger. Smaller models (tested: `qwen3.5:9b`, `qwen2.5:14b`, `mistral-nemo:12b`) skip tool calls and hallucinate answers instead of executing skills.
+Use `qwen3.5:27b` or another 26B+ model. Smaller models (tested: `qwen3.5:9b`, `qwen2.5:14b`, `mistral-nemo:12b`) skip tool calls and hallucinate answers instead of executing skills.
 
 After changing `OPENCLAW_PRIMARY_MODEL` in `.env`, apply with:
 ```bash

@@ -67,16 +67,18 @@ D:/Projects/OpenClawTest/
 - **Active:** Local Ollama (`qwen3.5:27b`)
 - **Fallback available:** Gemini Flash (`google/gemini-2.0-flash`, key in .env), Anthropic (commented out)
 - **Model env var:** `OPENCLAW_PRIMARY_MODEL` (not `PRIMARY_MODEL`)
-- **Note:** Models smaller than ~27B hallucinate instead of calling tools. qwen3.5:9b appeared to work on first run but subsequent runs skipped `exec` entirely — invented fake review data and did web searches instead of running the script. Use qwen3.5:27b or larger.
+- **Note:** Models smaller than ~27B hallucinate instead of calling tools. qwen3.5:9b appeared to work on first run but subsequent runs skipped `exec` entirely — invented fake review data and did web searches instead of running the script. Use `qwen3.5:27b` or another 26B+ model.
 
 ## Custom Skills
 
 ### /herb
 - **File:** `workspace/skills/herb/herb.py`
 - **Command:** `/herb` in Telegram
-- **What it does:** Scrapes Herbert Park Hotel TripAdvisor reviews (paginates via TripAdvisor's `orN` offset URL pattern — 10 reviews per page, offset increments by 10; stops when all reviews on a page are older than the 1st of the month), extracts staff names from guest review text only (management replies excluded), returns top 10 for the current month
-- **Name extraction:** Regex patterns covering passive voice ("helped by X"), active voice ("X helped"), gratitude ("thanks to X", "thank X", "particularly, X", "in particular, X"), role+name, location+name, quality descriptions ("X was/is/who was very helpful/respectful/warm...", allows multi-word modifiers like "exceptionally", "always so")
-- **Name normalisation:** `difflib.SequenceMatcher` fuzzy deduplication (threshold 0.72, length tolerance ±3) merges variant spellings — e.g. Vitaly/Vitali/Vitalii/Vitulii all count as one person
+- **What it does:** Scrapes Herbert Park Hotel TripAdvisor reviews (paginates via TripAdvisor's `orN` offset URL pattern — 10 reviews per page, offset increments by 10; stops when all reviews on a page are older than the 1st of the month), extracts staff names from guest reviews for the current month, and returns the top 10 names with mention counts
+- **Name extraction:** Regex patterns cover passive voice, active voice, gratitude/shoutouts, role+name, "service from X", "see X", multi-name lists, and multi-word names such as `John Micael` / `Maria Soledad`; the filter also blocks common capitalized non-name words like `Everything`, `Management`, and `Cocktails`
+- **Management replies:** Review responses are parsed separately; they are not counted as standalone mentions, but can be used to confirm or clarify a guest-mentioned name when the reply says things like "X whom you kindly mentioned"
+- **Name normalisation:** `difflib.SequenceMatcher` fuzzy deduplication (threshold 0.72, length tolerance ±3) merges variant spellings — e.g. `Giuliania` → `Giuliana`, and uppercase initials can be attributed to a matching full name when only one candidate exists
+- **Output hardening:** The skill prompt instructs OpenClaw to relay stdout exactly, and the script wraps the payload in `BEGIN_HERB_OUTPUT` / `END_HERB_OUTPUT` markers to reduce LLM paraphrasing
 - **Scraping:** Uses Firecrawl if `FIRECRAWL_API_KEY` + `FIRECRAWL_BASE_URL` are set, otherwise falls back to direct HTTP with browser headers
 
 ## Known Issues & Fixes Applied
@@ -92,7 +94,8 @@ D:/Projects/OpenClawTest/
 | `firecrawl-api` crash-looping (NUQ: Docker not found) | New Firecrawl requires PostgreSQL + RabbitMQ; added `nuq-postgres` and `rabbitmq` services, use `--start-docker` command with `NUQ_DATABASE_URL` env var |
 | `firecrawl-api` old FLY_PROCESS_GROUP worker pattern | Removed `firecrawl-worker` — new Firecrawl bundles everything in a single `api` container |
 | openclaw crashing: `Unrecognized key: "firecrawl"` | Removed `patch-entrypoint.py` injection — gateway also validates config and rejects unknown keys; `FIRECRAWL_BASE_URL` env var is sufficient |
-| Local LLM hallucinates (skips tool calls) | Sub-27B models skip `exec` and generate fake answers; qwen3.5:9b failed after first run — use qwen3.5:27b or larger |
+| Local LLM hallucinates (skips tool calls) | Sub-27B models skip `exec` and generate fake answers; qwen3.5:9b failed after first run — use `qwen3.5:27b` or another 26B+ model |
+| `gemma4:26b` reformatted `/herb` output | Model followed the tool call but paraphrased the returned text, dropped counts/names, and even produced the wrong month (`April 2024` instead of `April 2026`); reverted to `qwen3.5:27b` and hardened the skill/script output |
 | `OPENCLAW_PRIMARY_MODEL` env var ignored after first run | OpenClaw persists model to `/data/.openclaw/openclaw.json`; use `docker compose up -d` (not `docker restart`) to apply `.env` changes |
 
 ## Useful Commands
